@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 
-from app.core.config import get_settings
+from app.core.config import PLUGGY_DEFAULT_SET_KEY, get_settings
 from app.providers.base import (
     AccountData,
     BankProvider,
@@ -25,6 +25,18 @@ from app.providers.base import (
 from app.providers.pluggy_constants import pluggy_icon_for_compe
 
 logger = logging.getLogger(__name__)
+
+# Key under which a BankConnection's stored credentials record which Pluggy
+# credential set (application) owns the item. Absent on connections linked
+# before multi-account support — those resolve to the default set.
+PLUGGY_ACCOUNT_CREDENTIAL_KEY = "pluggy_account"
+
+
+def _account_key(credentials: dict | None) -> str:
+    """The credential-set key stored on a connection, or the default."""
+    if not credentials:
+        return PLUGGY_DEFAULT_SET_KEY
+    return credentials.get(PLUGGY_ACCOUNT_CREDENTIAL_KEY) or PLUGGY_DEFAULT_SET_KEY
 
 # How long to wait for Pluggy to finish syncing with the bank before giving up
 # and reading whatever Pluggy already has. Pluggy docs describe credential
@@ -284,8 +296,12 @@ class PluggyProvider(BankProvider):
     3. Widget returns an Item ID which is used as the connection identifier
     """
 
-    _api_key: Optional[str] = None
-    _api_key_expires_at: float = 0
+    # API keys are cached per credential set (keyed by the set's key, e.g.
+    # "default", "2") as {key: (api_key, expires_at)}. A single shared slot
+    # would hand set B a key minted for set A — different Pluggy applications
+    # see disjoint items, so that would read the wrong account's data. Class-
+    # level so the cache survives the stateless get_provider() instances.
+    _api_key_cache: dict[str, tuple[str, float]] = {}
 
     @property
     def name(self) -> str:
@@ -295,45 +311,73 @@ class PluggyProvider(BankProvider):
     def flow_type(self) -> str:
         return "widget"
 
-    async def _ensure_api_key(self) -> str:
-        """Get a valid API key, refreshing if expired or about to expire (<5min remaining)."""
+    async def _ensure_api_key(self, pluggy_account: str = PLUGGY_DEFAULT_SET_KEY) -> str:
+        """Get a valid API key for one credential set, refreshing if expired or
+        about to expire (<5min remaining).
+
+        Cached per credential set so two Pluggy applications never share a key.
+        """
         now = time.time()
-        if self._api_key and (self._api_key_expires_at - now) > 300:
-            return self._api_key
+        cached = PluggyProvider._api_key_cache.get(pluggy_account)
+        if cached and (cached[1] - now) > 300:
+            return cached[0]
 
         settings = get_settings()
+        cred_set = settings.get_pluggy_credential_set(pluggy_account)
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
                 f"{PLUGGY_API_BASE}/auth",
                 json={
-                    "clientId": settings.pluggy_client_id,
-                    "clientSecret": settings.pluggy_client_secret.get_secret_value(),
+                    "clientId": cred_set.client_id,
+                    "clientSecret": cred_set.client_secret.get_secret_value(),
                 },
             )
             resp.raise_for_status()
             data = resp.json()
 
-        PluggyProvider._api_key = data["apiKey"]
-        # Pluggy API keys last 2 hours
-        PluggyProvider._api_key_expires_at = now + 7200
-        return PluggyProvider._api_key
+        # Pluggy API keys last 2 hours. Cache under the set's own key rather
+        # than the requested alias so an unknown key that resolved to default
+        # shares the default's cached key.
+        PluggyProvider._api_key_cache[cred_set.key] = (data["apiKey"], now + 7200)
+        if cred_set.key != pluggy_account:
+            PluggyProvider._api_key_cache[pluggy_account] = PluggyProvider._api_key_cache[cred_set.key]
+        return data["apiKey"]
 
-    async def _headers(self) -> dict:
-        api_key = await self._ensure_api_key()
+    async def _headers(self, pluggy_account: str = PLUGGY_DEFAULT_SET_KEY) -> dict:
+        api_key = await self._ensure_api_key(pluggy_account)
         return {
             "X-API-KEY": api_key,
             "Content-Type": "application/json",
         }
 
     async def create_connect_token(
-        self, client_user_id: str, item_id: str | None = None
+        self,
+        client_user_id: str,
+        item_id: str | None = None,
+        pluggy_account: str = PLUGGY_DEFAULT_SET_KEY,
     ) -> ConnectTokenData:
         """Create a connect token for the Pluggy Connect Widget.
 
-        When item_id is provided, the widget opens in update mode for re-authentication.
+        When item_id is provided, the widget opens in update mode for
+        re-authentication. ``pluggy_account`` selects which credential set
+        (Pluggy application) the token is minted against, so items land under
+        the right account.
         """
-        headers = await self._headers()
-        body: dict = {"clientUserId": client_user_id}
+        headers = await self._headers(pluggy_account)
+        # Namespace the Pluggy clientUserId per credential set. Both connections
+        # belong to the same Securo user, so a bare user id would be identical
+        # across sets — Pluggy Connect keys a user's list of already-connected
+        # items on clientUserId, so opening the widget for set #2 with the same
+        # value surfaces the items linked under set #1. Suffixing the set key
+        # gives each Pluggy application a distinct user namespace. The default
+        # set keeps the bare user id so items linked before multi-account
+        # support (and their update/reconnect tokens) still resolve.
+        scoped_user_id = (
+            client_user_id
+            if pluggy_account == PLUGGY_DEFAULT_SET_KEY
+            else f"{client_user_id}:{pluggy_account}"
+        )
+        body: dict = {"clientUserId": scoped_user_id}
         if item_id:
             body["itemId"] = item_id
         async with httpx.AsyncClient(timeout=30.0) as client:
@@ -354,10 +398,17 @@ class PluggyProvider(BankProvider):
     ) -> str:
         raise NotImplementedError("Pluggy uses widget flow, not OAuth redirect")
 
-    async def handle_oauth_callback(self, code: str) -> ConnectionData:
-        """Handle widget callback. The 'code' parameter is the Pluggy Item ID."""
+    async def handle_oauth_callback(
+        self, code: str, pluggy_account: str = PLUGGY_DEFAULT_SET_KEY
+    ) -> ConnectionData:
+        """Handle widget callback. The 'code' parameter is the Pluggy Item ID.
+
+        ``pluggy_account`` is the credential set the item was created under; it
+        is both used to authenticate these calls and persisted on the returned
+        credentials so later syncs hit the same Pluggy application.
+        """
         item_id = code
-        headers = await self._headers()
+        headers = await self._headers(pluggy_account)
 
         async with httpx.AsyncClient(timeout=30.0) as client:
             # Fetch item details
@@ -385,17 +436,23 @@ class PluggyProvider(BankProvider):
         for acc in raw_accounts:
             account_list.append(_build_account_data(acc, self._map_account_type))
 
+        credentials: dict = {"item_id": item_id}
+        # Only stamp non-default sets so existing single-account connections
+        # keep their historical credential shape ({"item_id": ...}).
+        if pluggy_account and pluggy_account != PLUGGY_DEFAULT_SET_KEY:
+            credentials[PLUGGY_ACCOUNT_CREDENTIAL_KEY] = pluggy_account
+
         return ConnectionData(
             external_id=item_id,
             institution_name=institution_name,
-            credentials={"item_id": item_id},
+            credentials=credentials,
             accounts=account_list,
             logo_url=_resolve_connector_logo(connector, raw_accounts),
         )
 
     async def get_institution_logo(self, credentials: dict) -> Optional[str]:
         item_id = credentials["item_id"]
-        headers = await self._headers()
+        headers = await self._headers(_account_key(credentials))
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.get(
                 f"{PLUGGY_API_BASE}/items/{item_id}", headers=headers
@@ -414,7 +471,7 @@ class PluggyProvider(BankProvider):
 
     async def get_accounts(self, credentials: dict) -> list[AccountData]:
         item_id = credentials["item_id"]
-        headers = await self._headers()
+        headers = await self._headers(_account_key(credentials))
 
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.get(
@@ -434,7 +491,7 @@ class PluggyProvider(BankProvider):
         self, credentials: dict, account_external_id: str,
         since: Optional[date] = None, payee_source: str = "auto",
     ) -> list[TransactionData]:
-        headers = await self._headers()
+        headers = await self._headers(_account_key(credentials))
         all_transactions: list[TransactionData] = []
         after: Optional[str] = None
 
@@ -583,7 +640,7 @@ class PluggyProvider(BankProvider):
         if not item_id:
             return "skipped"
 
-        headers = await self._headers()
+        headers = await self._headers(_account_key(credentials))
         async with httpx.AsyncClient(timeout=30.0) as client:
             try:
                 trigger_resp = await client.patch(
@@ -679,7 +736,7 @@ class PluggyProvider(BankProvider):
         `metadata` so downstream code doesn't leak Pluggy specifics.
         """
         item_id = credentials["item_id"]
-        headers = await self._headers()
+        headers = await self._headers(_account_key(credentials))
         holdings: list[HoldingData] = []
         page = 1
 
@@ -712,7 +769,7 @@ class PluggyProvider(BankProvider):
         error propagate so the sync layer can decide whether to fall back
         to locally-computed cycle math (compute_effective_date).
         """
-        headers = await self._headers()
+        headers = await self._headers(_account_key(credentials))
         bills: list[BillData] = []
         page = 1
 

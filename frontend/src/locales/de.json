@@ -980,7 +980,9 @@
     "syncAssetsHint": "Wenn deaktiviert, synchronisiert diese Verbindung Konten und Transaktionen, lässt aber Investment-Bestände des Anbieters unverändert.",
     "initialSyncSettings": "Synchronisierungsoptionen",
     "initialSyncSettingsDesc": "Wähle aus, was Securo importieren soll, bevor der Connector geöffnet wird.",
-    "continueToConnector": "Weiter zum Connector"
+    "continueToConnector": "Weiter zum Connector",
+    "pluggyAccount": "Pluggy-Konto",
+    "pluggyAccountHint": "Unter welchem Pluggy-Konto diese Bank verknüpft wird. Jedes Konto kann eigene Banken verbinden."
   },
   "settings": {
     "rules": "Regeln",

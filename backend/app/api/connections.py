@@ -24,6 +24,7 @@ from app.schemas.bank_connection import (
     OAuthCallbackRequest,
     OAuthUrlRequest,
     OAuthUrlResponse,
+    PluggyAccountListResponse,
     ReauthUrlResponse,
     ReconnectTokenResponse,
 )
@@ -39,6 +40,17 @@ async def get_available_providers():
     return {"providers": all_known_providers()}
 
 
+@router.get("/pluggy/accounts", response_model=PluggyAccountListResponse)
+async def list_pluggy_accounts(
+    ctx: WorkspaceContext = Depends(current_workspace),
+):
+    """List configured Pluggy credential sets (accounts) for the connect
+    dialog picker. Returns key + label only — never secrets. Empty when
+    Pluggy is not configured."""
+    accounts = await connection_service.list_pluggy_accounts()
+    return PluggyAccountListResponse(accounts=accounts)
+
+
 @router.post("/connect-token", response_model=ConnectTokenResponse)
 async def create_connect_token(
     data: ConnectTokenRequest,
@@ -46,7 +58,9 @@ async def create_connect_token(
 ):
     """Create a connect token for widget-based bank connection flows."""
     try:
-        token_data = await connection_service.create_connect_token(data.provider, ctx.user_id)
+        token_data = await connection_service.create_connect_token(
+            data.provider, ctx.user_id, pluggy_account=data.pluggy_account
+        )
         return ConnectTokenResponse(**token_data)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -112,6 +126,7 @@ async def oauth_callback(
             state=data.state,
             sync_assets=data.sync_assets,
             reconnect_connection_id=data.reconnect_connection_id,
+            pluggy_account=data.pluggy_account,
         )
         return connection
     except ProviderUserActionRequired as e:
@@ -225,8 +240,16 @@ async def get_reconnect_token(
         )
 
     try:
+        stored_account = (
+            connection.credentials.get("pluggy_account")
+            if connection.credentials
+            else None
+        )
         token_data = await connection_service.create_connect_token(
-            connection.provider, ctx.user_id, item_id=item_id
+            connection.provider,
+            ctx.user_id,
+            item_id=item_id,
+            pluggy_account=stored_account,
         )
         return ReconnectTokenResponse(**token_data)
     except Exception as e:

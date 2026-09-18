@@ -980,7 +980,9 @@
     "syncAssetsHint": "Quando desativado, esta conexão sincroniza contas e transações, mas não altera os investimentos do provedor.",
     "initialSyncSettings": "Opções de sincronização",
     "initialSyncSettingsDesc": "Escolha o que o Securo deve importar antes de abrir o conector.",
-    "continueToConnector": "Continuar para o conector"
+    "continueToConnector": "Continuar para o conector",
+    "pluggyAccount": "Conta Pluggy",
+    "pluggyAccountHint": "Sob qual conta Pluggy vincular este banco. Cada conta pode conectar seus próprios bancos."
   },
   "settings": {
     "rules": "Regras",

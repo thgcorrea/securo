@@ -18,6 +18,19 @@ x-backend-env: &backend-env
   PLUGGY_CLIENT_ID: ${PLUGGY_CLIENT_ID:-}
   PLUGGY_CLIENT_SECRET: ${PLUGGY_CLIENT_SECRET:-}
   PLUGGY_OAUTH_REDIRECT_URI: ${PLUGGY_OAUTH_REDIRECT_URI:-}
+  # Optional label for the primary Pluggy account, plus up to three additional
+  # accounts (yours + family members). Each populated set adds an entry to the
+  # Connect Bank account picker. Add more numbered slots here if you need them.
+  PLUGGY_LABEL: ${PLUGGY_LABEL:-}
+  PLUGGY_CLIENT_ID_2: ${PLUGGY_CLIENT_ID_2:-}
+  PLUGGY_CLIENT_SECRET_2: ${PLUGGY_CLIENT_SECRET_2:-}
+  PLUGGY_LABEL_2: ${PLUGGY_LABEL_2:-}
+  PLUGGY_CLIENT_ID_3: ${PLUGGY_CLIENT_ID_3:-}
+  PLUGGY_CLIENT_SECRET_3: ${PLUGGY_CLIENT_SECRET_3:-}
+  PLUGGY_LABEL_3: ${PLUGGY_LABEL_3:-}
+  PLUGGY_CLIENT_ID_4: ${PLUGGY_CLIENT_ID_4:-}
+  PLUGGY_CLIENT_SECRET_4: ${PLUGGY_CLIENT_SECRET_4:-}
+  PLUGGY_LABEL_4: ${PLUGGY_LABEL_4:-}
   ENABLE_BANKING_APP_ID: ${ENABLE_BANKING_APP_ID:-}
   ENABLE_BANKING_PRIVATE_KEY_FILE: ${ENABLE_BANKING_PRIVATE_KEY_FILE:-/app/secrets/enable_banking_private.pem}
   ENABLE_BANKING_API_URL: ${ENABLE_BANKING_API_URL:-https://api.enablebanking.com}

@@ -1028,7 +1028,9 @@
     "syncAssetsHint": "Gdy wyłączone, to połączenie synchronizuje konta i transakcje, ale nie zmienia inwestycji dostawcy.",
     "initialSyncSettings": "Opcje synchronizacji",
     "initialSyncSettingsDesc": "Wybierz, co Securo ma zaimportować przed otwarciem konektora.",
-    "continueToConnector": "Przejdź do konektora"
+    "continueToConnector": "Przejdź do konektora",
+    "pluggyAccount": "Konto Pluggy",
+    "pluggyAccountHint": "Do którego konta Pluggy przypisać ten bank. Każde konto może łączyć własne banki."
   },
   "settings": {
     "rules": "Reguły",

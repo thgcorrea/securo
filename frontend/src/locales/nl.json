@@ -981,7 +981,9 @@
     "syncAssetsHint": "Indien uitgeschakeld, synchroniseert deze verbinding accounts en transacties, maar laat de investeringen van de provider onaangeroerd.",
     "initialSyncSettings": "Synchronisatie-opties",
     "initialSyncSettingsDesc": "Kies wat Securo moet importeren voordat u de connector opent.",
-    "continueToConnector": "Ga verder naar de connector"
+    "continueToConnector": "Ga verder naar de connector",
+    "pluggyAccount": "Pluggy-account",
+    "pluggyAccountHint": "Onder welk Pluggy-account deze bank wordt gekoppeld. Elk account kan zijn eigen banken verbinden."
   },
   "settings": {
     "rules": "Regels",

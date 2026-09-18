@@ -71,6 +71,20 @@ PLUGGY_CLIENT_ID=your-client-id
 PLUGGY_CLIENT_SECRET=your-client-secret
 ```
 
+**Multiple Pluggy accounts.** To link banks from more than one Pluggy account in the same workspace (for example, yours and a family member's), add each extra account with a numeric suffix. Securo then shows an account picker in the Connect Bank dialog; each connection remembers which account it was linked under. `PLUGGY_LABEL*` sets the name shown in the picker.
+
+```
+PLUGGY_CLIENT_ID=your-client-id
+PLUGGY_CLIENT_SECRET=your-client-secret
+PLUGGY_LABEL=Me
+
+PLUGGY_CLIENT_ID_2=second-client-id
+PLUGGY_CLIENT_SECRET_2=second-client-secret
+PLUGGY_LABEL_2=Spouse
+```
+
+Each Pluggy account must register the same redirect URI in its own dashboard.
+
 ### Enable Banking — European banks (PSD2)
 
 Sign up at [enablebanking.com](https://enablebanking.com), create a Production application, and download its PEM private key. Save the PEM to `./secrets/` (gitignored), then add:

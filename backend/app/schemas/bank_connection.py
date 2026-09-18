@@ -53,6 +53,10 @@ class OAuthCallbackRequest(BaseModel):
     provider: Optional[str] = None
     sync_assets: Optional[bool] = None
     reconnect_connection_id: Optional[uuid.UUID] = None
+    # Which Pluggy credential set (application) the item was linked under.
+    # None/"default" targets the primary PLUGGY_CLIENT_ID account; other
+    # values name an indexed set (see Settings.pluggy_credential_sets()).
+    pluggy_account: Optional[str] = None
 
 
 class ReauthUrlResponse(BaseModel):
@@ -77,10 +81,25 @@ class InstitutionListResponse(BaseModel):
 
 class ConnectTokenRequest(BaseModel):
     provider: str = "pluggy"
+    # Which Pluggy credential set to mint the widget token against. None uses
+    # the primary account; ignored by non-Pluggy providers.
+    pluggy_account: Optional[str] = None
 
 
 class ConnectTokenResponse(BaseModel):
     access_token: str
+
+
+class PluggyAccountRead(BaseModel):
+    """One configured Pluggy credential set, safe for the frontend picker.
+    Never carries the client secret — only the stable key and display label."""
+
+    key: str
+    label: str
+
+
+class PluggyAccountListResponse(BaseModel):
+    accounts: list[PluggyAccountRead]
 
 
 class ReconnectTokenResponse(BaseModel):

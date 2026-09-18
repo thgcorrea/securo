@@ -979,7 +979,9 @@
     "syncAssetsHint": "無効にすると、この接続は口座と取引を同期しますが、プロバイダーの投資保有はそのままにします。",
     "initialSyncSettings": "同期オプション",
     "initialSyncSettingsDesc": "コネクタを開く前にSecuroがインポートする内容を選択してください。",
-    "continueToConnector": "コネクタへ進む"
+    "continueToConnector": "コネクタへ進む",
+    "pluggyAccount": "Pluggyアカウント",
+    "pluggyAccountHint": "この銀行をどのPluggyアカウントにひも付けるか。各アカウントは自分の銀行を接続できます。"
   },
   "settings": {
     "rules": "ルール",

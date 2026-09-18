@@ -359,9 +359,16 @@ export const connections = {
     const { data } = await api.get('/connections/providers')
     return data.providers
   },
-  getConnectToken: async (provider = 'pluggy'): Promise<string> => {
-    const { data } = await api.post('/connections/connect-token', { provider })
+  getConnectToken: async (provider = 'pluggy', pluggyAccount?: string): Promise<string> => {
+    const { data } = await api.post('/connections/connect-token', {
+      provider,
+      ...(pluggyAccount ? { pluggy_account: pluggyAccount } : {}),
+    })
     return data.access_token
+  },
+  getPluggyAccounts: async (): Promise<{ key: string; label: string }[]> => {
+    const { data } = await api.get('/connections/pluggy/accounts')
+    return data.accounts
   },
   getOAuthUrl: async (provider: string, flow_params?: Record<string, unknown>): Promise<string> => {
     const { data } = await api.post('/connections/oauth/url', { provider, flow_params })
@@ -394,12 +401,14 @@ export const connections = {
     state?: string,
     settings?: Pick<ConnectionSettings, 'sync_assets'>,
     reconnectConnectionId?: string,
+    pluggyAccount?: string,
   ): Promise<BankConnection> => {
     const { data } = await api.post('/connections/oauth/callback', {
       code,
       provider,
       state,
       reconnect_connection_id: reconnectConnectionId,
+      ...(pluggyAccount ? { pluggy_account: pluggyAccount } : {}),
       ...settings,
     })
     return data

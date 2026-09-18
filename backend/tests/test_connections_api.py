@@ -133,6 +133,23 @@ async def test_create_connect_token_success(client: AsyncClient, auth_headers):
 
 
 @pytest.mark.asyncio
+async def test_create_connect_token_forwards_pluggy_account(client: AsyncClient, auth_headers):
+    mock_token = MagicMock()
+    mock_token.access_token = "tok-2"
+    with patch("app.services.connection_service.get_provider") as mock_gp:
+        create = AsyncMock(return_value=mock_token)
+        mock_gp.return_value.create_connect_token = create
+        resp = await client.post(
+            "/api/connections/connect-token",
+            json={"provider": "pluggy", "pluggy_account": "2"},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200
+        # The chosen credential set reaches the provider.
+        assert create.call_args.kwargs.get("pluggy_account") == "2"
+
+
+@pytest.mark.asyncio
 async def test_create_connect_token_value_error(client: AsyncClient, auth_headers):
     with patch("app.services.connection_service.get_provider") as mock_gp:
         mock_gp.side_effect = ValueError("Unknown provider")
@@ -350,3 +367,32 @@ async def test_update_settings_success(
     )
     assert resp.status_code == 200
     assert resp.json()["settings"]["payee_source"] == "merchant"
+
+
+@pytest.mark.asyncio
+async def test_list_pluggy_accounts_returns_key_and_label(client: AsyncClient, auth_headers):
+    with patch(
+        "app.services.connection_service.list_pluggy_accounts",
+        new=AsyncMock(return_value=[
+            {"key": "default", "label": "Tassio"},
+            {"key": "2", "label": "Spouse"},
+        ]),
+    ):
+        resp = await client.get("/api/connections/pluggy/accounts", headers=auth_headers)
+    assert resp.status_code == 200
+    accounts = resp.json()["accounts"]
+    assert accounts == [
+        {"key": "default", "label": "Tassio"},
+        {"key": "2", "label": "Spouse"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_list_pluggy_accounts_empty_when_unconfigured(client: AsyncClient, auth_headers):
+    with patch(
+        "app.services.connection_service.list_pluggy_accounts",
+        new=AsyncMock(return_value=[]),
+    ):
+        resp = await client.get("/api/connections/pluggy/accounts", headers=auth_headers)
+    assert resp.status_code == 200
+    assert resp.json()["accounts"] == []

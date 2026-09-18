@@ -987,11 +987,33 @@ async def list_provider_institutions(
     }
 
 
+async def list_pluggy_accounts() -> list[dict]:
+    """Configured Pluggy credential sets as [{key, label}], secrets excluded.
+
+    Empty when Pluggy isn't configured. The frontend shows a picker only when
+    more than one set exists; a single set connects silently as today.
+    """
+    from app.core.config import get_settings as _get_settings
+
+    return [
+        {"key": s.key, "label": s.label}
+        for s in _get_settings().pluggy_credential_sets().values()
+    ]
+
+
 async def create_connect_token(
-    provider_name: str, user_id: uuid.UUID, item_id: str | None = None
+    provider_name: str,
+    user_id: uuid.UUID,
+    item_id: str | None = None,
+    pluggy_account: str | None = None,
 ) -> dict:
     provider = get_provider(provider_name)
-    token_data = await provider.create_connect_token(str(user_id), item_id=item_id)
+    # Only Pluggy understands credential sets; keep the call generic for other
+    # widget providers by passing the kwarg only when it's set.
+    kwargs: dict = {"item_id": item_id}
+    if pluggy_account is not None and provider_name == "pluggy":
+        kwargs["pluggy_account"] = pluggy_account
+    token_data = await provider.create_connect_token(str(user_id), **kwargs)
     return {"access_token": token_data.access_token}
 
 
@@ -1030,6 +1052,7 @@ async def handle_oauth_callback(
     state: Optional[str] = None,
     sync_assets: Optional[bool] = None,
     reconnect_connection_id: Optional[uuid.UUID] = None,
+    pluggy_account: Optional[str] = None,
 ) -> BankConnection:
     state_payload: dict = {}
     if state:
@@ -1060,7 +1083,29 @@ async def handle_oauth_callback(
         raise ValueError("OAuth callback missing provider")
 
     provider = get_provider(provider_name)
-    connection_data = await provider.handle_oauth_callback(code)
+
+    callback_kwargs: dict = {}
+    if provider_name == "pluggy":
+        from app.core.config import get_settings as _get_settings
+        from app.providers.pluggy import PLUGGY_ACCOUNT_CREDENTIAL_KEY
+
+        # On reconnect, the item already belongs to a specific Pluggy account;
+        # reuse its stored key so we don't relink it under the wrong app. For a
+        # fresh connect, take the caller's choice (None => primary account).
+        effective_account = pluggy_account
+        if existing_reconnect:
+            effective_account = (existing_reconnect.credentials or {}).get(
+                PLUGGY_ACCOUNT_CREDENTIAL_KEY
+            )
+        if effective_account is not None:
+            configured = _get_settings().pluggy_credential_sets()
+            if effective_account not in configured:
+                raise ValueError(
+                    f"Unknown Pluggy account '{effective_account}'"
+                )
+            callback_kwargs["pluggy_account"] = effective_account
+
+    connection_data = await provider.handle_oauth_callback(code, **callback_kwargs)
 
     if existing_reconnect:
         existing_reconnect.external_id = connection_data.external_id

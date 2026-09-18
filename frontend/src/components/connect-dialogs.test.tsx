@@ -5,9 +5,10 @@ import { ConnectorSelectDialog } from './connector-select-dialog'
 import { OAuthConnectDialog } from './oauth-connect-dialog'
 import { BankConnectDialog } from './bank-connect-dialog'
 
-const api = vi.hoisted(() => ({ getProviders: vi.fn(), listInstitutions: vi.fn(), getReconnectToken: vi.fn(), getConnectToken: vi.fn(), toastError: vi.fn() }))
+const api = vi.hoisted(() => ({ getProviders: vi.fn(), listInstitutions: vi.fn(), getReconnectToken: vi.fn(), getConnectToken: vi.fn(), getPluggyAccounts: vi.fn(), handleCallback: vi.fn(), sync: vi.fn(), toastError: vi.fn() }))
 vi.mock('@/lib/api', () => ({ connections: api, auth: api }))
-vi.mock('sonner', () => ({ toast: { error: api.toastError } }))
+vi.mock('sonner', () => ({ toast: { error: api.toastError, success: vi.fn() } }))
+vi.mock('@/lib/invalidate-queries', () => ({ invalidateFinancialQueries: vi.fn() }))
 vi.mock('react-pluggy-connect', () => ({ PluggyConnect: ({ connectToken }: { connectToken: string }) => <div>{connectToken}</div> }))
 
 beforeEach(() => { vi.resetAllMocks() })
@@ -76,4 +77,35 @@ it('ignores token failures after the bank dialog closes', async () => {
   await act(async () => { reject(new Error('late failure')) })
   expect(onClose).not.toHaveBeenCalled()
   expect(api.toastError).not.toHaveBeenCalled()
+})
+
+
+it('shows a Pluggy account picker when more than one set is configured and threads the choice', async () => {
+  api.getPluggyAccounts.mockResolvedValue([
+    { key: 'default', label: 'Tassio' },
+    { key: '2', label: 'Spouse' },
+  ])
+  api.getConnectToken.mockResolvedValue('token-abc')
+  const { user } = renderWithProviders(
+    <BankConnectDialog open provider="pluggy" supportsAssetSync onClose={vi.fn()} />,
+  )
+  // The picker's default label is shown once accounts load.
+  await screen.findByText('Tassio')
+  // Choose the spouse account, then continue to the connector.
+  await user.click(screen.getByRole('combobox'))
+  await user.click(await screen.findByText('Spouse'))
+  await user.click(screen.getByRole('button', { name: 'Continue to connector' }))
+  // The chosen credential-set key reaches the token request.
+  await vi.waitFor(() => expect(api.getConnectToken).toHaveBeenCalledWith('pluggy', '2'))
+})
+
+it('skips the picker and connects directly with a single Pluggy account', async () => {
+  api.getPluggyAccounts.mockResolvedValue([{ key: 'default', label: 'Primary' }])
+  api.getConnectToken.mockResolvedValue('token-solo')
+  renderWithProviders(
+    <BankConnectDialog open provider="pluggy" onClose={vi.fn()} />,
+  )
+  // No account picker; token fetched immediately with no explicit key.
+  await vi.waitFor(() => expect(api.getConnectToken).toHaveBeenCalledWith('pluggy', undefined))
+  expect(screen.queryByText('Pluggy account')).not.toBeInTheDocument()
 })
