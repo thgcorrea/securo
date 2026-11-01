@@ -250,6 +250,18 @@ pytest
 docker compose up --build
 ```
 
+The dev stack is the Compose project `securo-dev`, so it never touches a deployed Securo running as
+`securo` on the same Docker host (its database lives in `securo_pgdata`). The frontend's
+`node_modules` sits in the named volume `securo-dev_frontend_node_modules`, reused on every recreate
+instead of piling up anonymous copies. It's filled from the image only when empty, so after changing
+frontend dependencies refresh it:
+
+```bash
+docker compose rm -sf frontend
+docker volume rm securo-dev_frontend_node_modules
+docker compose up --build -d frontend
+```
+
 If you've [mise](https://mise.jdx.dev/) installed, you can install backend/frontend directly with it:
 
 ```

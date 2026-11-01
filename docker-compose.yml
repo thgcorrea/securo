@@ -1,4 +1,6 @@
-name: securo
+# Its own project: the homelab Securo runs as `securo`, and a dev command must never reach
+# that stack or its volumes.
+name: securo-dev
 
 # podman-compose groups all services into a single pod by default, which
 # interferes with per-service port mapping and networking. Disabling it makes
@@ -156,7 +158,10 @@ services:
     volumes:
       - ./frontend:/app
       - ./:/workspace:ro
-      - /app/node_modules
+      # Named, so a recreate reuses it instead of orphaning an anonymous copy. Filled from the
+      # image when empty: after changing frontend dependencies, `docker compose rm -sf frontend`
+      # and `docker volume rm securo-dev_frontend_node_modules`, then `up --build`.
+      - frontend_node_modules:/app/node_modules
     restart: unless-stopped
 
   celery-worker:
@@ -189,3 +194,4 @@ volumes:
   attachments:
   agent_knowledge:
   agent_embedding_models:
+  frontend_node_modules:
